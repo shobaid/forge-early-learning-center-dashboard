@@ -12,10 +12,10 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-const GA4_PROPERTY = process.env.GA4_PROPERTY || 'properties/REPLACE_WITH_NUMERIC_ID';
-const GSC_SITE = process.env.GSC_SITE || 'sc-domain:forgeelc.com';
+const GA4_PROPERTY = process.env.GA4_PROPERTY || 'properties/362814187';
+const GSC_SITE = process.env.GSC_SITE || 'https://forgeelc.com/';
 const WC_PROFILE = '';
-const SHEET_ID = '';
+const SHEET_ID = process.env.SHEET_ID || '1i5pnJRVmMNBFQ_p84MzQAhg7HSXZIazF7Wy5PE1nWT8';
 const SHEET_TAB = 'dashboard_data';
 const DASH_COOKIE = 'forge-early-learning-center-dashboard';
 const REVIEW_COOKIE = 'pp_reviewer';
@@ -223,7 +223,17 @@ app.post('/api/gsc', async (req, res) => {
 
 // ── Google Business Profile (Sheets or GA4) ───────────────────────────────
 const GMB_SOURCE = 'sheets'; // 'sheets' or 'ga4'
-const GMB_SHEET_TAB = 'gmb_data'; // tab name for sheets mode
+const GMB_SHEET_TAB = process.env.GMB_SHEET_TAB || ''; // optional tab name; blank = first tab
+
+// Accept dates typed as 2026-11-01, 11/1/2026 or Nov 1, 2026
+function normDate(v) {
+  const s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;
+  const t = Date.parse(s + ' UTC');
+  return isNaN(t) ? s : new Date(t).toISOString().slice(0, 10);
+}
 
 app.get('/api/gmb', async (req, res) => {
   const { start_date, end_date } = req.query;
@@ -329,13 +339,13 @@ app.get('/api/gmb', async (req, res) => {
     const sheets = google.sheets({ version: 'v4', auth: authClient });
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
-      range: `${GMB_SHEET_TAB}!A:J`
+      range: GMB_SHEET_TAB ? `${GMB_SHEET_TAB}!A:J` : 'A:J'
     });
     const rows = response.data.values || [];
     if (rows.length < 2) return res.json({ rows: [], totals: {} });
 
     const data = rows.slice(1).map(row => ({
-      date: row[0] || '',
+      date: normDate(row[0]),
       impressions: parseInt((row[1] || '0').replace(/[^0-9]/g, '')) || 0,
       interactions: parseInt((row[2] || '0').replace(/[^0-9]/g, '')) || 0,
       website_clicks: parseInt((row[3] || '0').replace(/[^0-9]/g, '')) || 0,
