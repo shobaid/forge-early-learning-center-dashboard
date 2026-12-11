@@ -238,6 +238,9 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
   color: var(--muted2); cursor: pointer; transition: all 0.12s;
   text-align: center; white-space: nowrap;
 }
+.trend-tab { padding:7px 16px; border-radius:8px; border:1px solid var(--border); background:var(--bg3); color:var(--muted2); font-family:var(--font-mono); font-size:12px; cursor:pointer; transition:all .15s; }
+.trend-tab:hover { color:var(--text); border-color:var(--border2); }
+.trend-tab.active { background:var(--green2); color:var(--green); border-color:rgba(10,100,174,0.3); }
 .cal-preset:hover { background: var(--bg4); color: var(--text); border-color: var(--border2); }
 .cal-preset.active { background: var(--green2); color: var(--green); border-color: rgba(10,100,174,0.3); }
 
@@ -317,6 +320,10 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
       <span class="nav-badge" id="nb-sessions">–</span>
     </button>
     <div class="nav-section">Analytics</div>
+    <button class="nav-item" onclick="showSection('trends',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="9" width="3" height="5.5" rx="0.5"/><rect x="6.5" y="5.5" width="3" height="9" rx="0.5"/><rect x="11.5" y="2" width="3" height="12.5" rx="0.5"/></svg>
+      Trends
+    </button>
     <button class="nav-item" onclick="showSection('traffic',this)">
       <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="1,12 5,7 9,9 15,3"/></svg>
       Traffic
@@ -590,7 +597,7 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
             <div><div style="font-size:15px;font-weight:600;letter-spacing:-0.2px">Google Business Profile</div>
             <div style="font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:3px">Forge Early Learning Center · Both Locations Combined</div></div>
           </div>
-          <span class="pill" style="background:rgba(66,133,244,0.12);color:#4285f4">Agency Analytics</span>
+          <span class="pill" style="background:rgba(66,133,244,0.12);color:#4285f4">Google Sheet</span>
         </div>
         <div class="section-label">Performance</div>
         <div class="stats-grid" style="margin-bottom:1.5rem">
@@ -605,7 +612,20 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
           <div class="chart-card"><div class="section-header"><div><div class="section-title">Mobile vs Desktop</div><div class="section-sub">Impressions by device</div></div><span class="pill" style="background:rgba(66,133,244,0.12);color:#4285f4">GBP</span></div><div id="gmbDeviceLegend" class="legend-row" style="margin-bottom:8px"></div><div style="position:relative;height:200px"><canvas id="gmbDeviceChart"></canvas></div></div>
         </div>
         <div class="chart-card" style="margin-bottom:1.5rem"><div class="section-header"><div><div class="section-title">Impressions Over Time</div><div class="section-sub">Daily GBP profile views</div></div><span class="pill" style="background:rgba(66,133,244,0.12);color:#4285f4">GBP</span></div><div class="legend-row" style="margin-bottom:8px"><div class="legend-item"><div class="legend-swatch" style="background:#4285f4"></div>Impressions</div><div class="legend-item"><div class="legend-swatch" style="background:var(--green)"></div>Interactions</div></div><div style="position:relative;height:220px"><canvas id="gmbImpressionsChart"></canvas></div></div>
-        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;font-size:12px;color:var(--muted);font-family:var(--font-mono);margin-bottom:1.5rem">💡 Data from Agency Analytics Google Sheets add-on · Refresh the gmb_data sheet tab to update</div>
+        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;font-size:12px;color:var(--muted);font-family:var(--font-mono);margin-bottom:1.5rem">💡 Data from the Business Profile Google Sheet · Update the Sheet to refresh</div>
+      </div>
+
+      <div id="sec-trends" style="display:none">
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:1.25rem">
+          <div style="display:flex;gap:8px">
+            <button class="trend-tab active" data-g="monthly" onclick="setTrendGran('monthly')">Monthly</button>
+            <button class="trend-tab" data-g="quarterly" onclick="setTrendGran('quarterly')">Quarterly</button>
+            <button class="trend-tab" data-g="yearly" onclick="setTrendGran('yearly')">Yearly</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted);font-family:var(--font-mono)">Not affected by the date picker · * = period still in progress, so no % change is shown</div>
+        </div>
+        <div class="chart-card" style="margin-bottom:1.5rem"><div class="section-header"><div><div class="section-title">Sessions &amp; Search Clicks</div><div class="section-sub" id="trend-sub"></div></div></div><div style="position:relative;height:260px"><canvas id="trendChart"></canvas></div></div>
+        <div class="chart-card" style="overflow-x:auto;padding:0.5rem 0.75rem"><div id="trend-content"></div></div>
       </div>
 
       <div id="sec-documents" style="display:none">
@@ -863,13 +883,14 @@ function deltaHTML(cur, prev, inverse) {
 
 function showSection(name, btn) {
   currentSection = name;
-  ['overview','traffic','search','pages','conversions','gmb','documents'].forEach(s => {
+  ['overview','trends','traffic','search','pages','conversions','gmb','documents'].forEach(s => {
     const el=document.getElementById('sec-'+s);
     if(el) el.style.display=s===name?'block':'none';
   });
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
   if(btn) btn.classList.add('active');
   const titles={overview:'Dashboard',traffic:'Traffic',search:'Search Console',pages:'Top Pages',conversions:'Conversions',gmb:'Google Business',documents:'Documents'};
+  if(name==='trends'){ document.getElementById('pageTitle').textContent='Trends'; renderTrends(); return; }
   if(name==='gmb' && Object.keys(cachedData).length){ renderGMB(); return; }
   document.getElementById('pageTitle').textContent=titles[name]||name;
   if(Object.keys(cachedData).length) renderSection(name);
@@ -901,6 +922,129 @@ async function ga4(body) {
 async function gsc(body) {
   const r=await fetch('/api/gsc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json(); if(!r.ok) throw new Error(d.error||'GSC error'); return d;
+}
+
+// ── Trends: monthly / quarterly / yearly comparison ───────────────────────
+let trendGran = 'monthly', trendTok = 0;
+const trendCache = {};
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function tpad(n){ return String(n).padStart(2,'0'); }
+function tymd(y,m,d){ return y+'-'+tpad(m)+'-'+tpad(d); }
+function tLastDay(y,m){ return new Date(Date.UTC(y,m,0)).getUTCDate(); }
+
+function trendPeriods(gran, now) {
+  now = now || new Date();
+  const y = now.getFullYear(), m = now.getMonth()+1, today = tymd(y, m, now.getDate());
+  const out = [];
+  if (gran === 'monthly') {
+    for (let i=6; i>=0; i--) {
+      let yy=y, mm=m-i; while (mm<1) { mm+=12; yy--; }
+      out.push({ label: MONTH_NAMES[mm-1]+" '"+String(yy).slice(2), start: tymd(yy,mm,1), end: i===0 ? today : tymd(yy,mm,tLastDay(yy,mm)), partial: i===0 });
+    }
+  } else if (gran === 'quarterly') {
+    const q = Math.floor((m-1)/3);
+    for (let i=4; i>=0; i--) {
+      let yy=y, qq=q-i; while (qq<0) { qq+=4; yy--; }
+      const sm=qq*3+1, em=sm+2;
+      out.push({ label: 'Q'+(qq+1)+' '+yy, start: tymd(yy,sm,1), end: i===0 ? today : tymd(yy,em,tLastDay(yy,em)), partial: i===0 });
+    }
+  } else {
+    for (let i=2; i>=0; i--) {
+      const yy=y-i;
+      out.push({ label: String(yy), start: tymd(yy,1,1), end: i===0 ? today : tymd(yy,12,31), partial: i===0 });
+    }
+  }
+  return out;
+}
+
+async function loadTrends(gran) {
+  const hit = trendCache[gran];
+  if (hit && Date.now()-hit.t < 10*60*1000) return hit.d;
+  const periods = trendPeriods(gran);
+  const ga = periods.map(()=>({sessions:0,users:0,bounce:0,dur:0}));
+  const gaMetrics = [{name:'sessions'},{name:'totalUsers'},{name:'bounceRate'},{name:'averageSessionDuration'}];
+  const gaJobs = [];
+  for (let i=0; i<periods.length; i+=4) {
+    const chunk = periods.slice(i, i+4);
+    gaJobs.push(ga4({ dateRanges: chunk.map(p=>({startDate:p.start,endDate:p.end})), metrics: gaMetrics }).then(d=>{
+      (d.rows||[]).forEach(r=>{
+        const dv = r.dimensionValues && r.dimensionValues[0] ? r.dimensionValues[0].value : 'date_range_0';
+        const idx = i + (parseInt(String(dv).replace('date_range_',''),10) || 0);
+        const v = r.metricValues.map(x=>parseFloat(x.value||0));
+        if (ga[idx]) ga[idx] = {sessions:v[0],users:v[1],bounce:v[2],dur:v[3]};
+      });
+    }));
+  }
+  const gscJobs = periods.map(p=>gsc({startDate:p.start,endDate:p.end,type:'web'})
+    .then(d=>{ const r=(d.rows||[])[0]||{}; return {clicks:r.clicks||0,impressions:r.impressions||0,ctr:r.ctr||0,position:r.position||0}; })
+    .catch(()=>({clicks:0,impressions:0,ctr:0,position:0})));
+  const gmbJobs = periods.map(p=>fetch(`/api/gmb?start_date=${p.start}&end_date=${p.end}`)
+    .then(r=>r.json()).then(d=>d.totals||{}).catch(()=>({})));
+  await Promise.all(gaJobs);
+  const gscR = await Promise.all(gscJobs), gmbR = await Promise.all(gmbJobs);
+  const d = { periods, ga, gsc: gscR, gmb: gmbR };
+  trendCache[gran] = { t: Date.now(), d };
+  return d;
+}
+
+function setTrendGran(g) { trendGran = g; renderTrends(); }
+
+async function renderTrends() {
+  const box = document.getElementById('trend-content');
+  if (!box) return;
+  const tok = ++trendTok;
+  document.querySelectorAll('.trend-tab').forEach(b=>b.classList.toggle('active', b.dataset.g===trendGran));
+  box.innerHTML = '<div style="color:var(--muted);font-family:var(--font-mono);font-size:12px;padding:1.5rem">Loading…</div>';
+  let d;
+  try { d = await loadTrends(trendGran); }
+  catch (e) { if (tok===trendTok) box.innerHTML = '<div style="color:var(--red);font-family:var(--font-mono);font-size:12px;padding:1.5rem">Could not load trends: '+e.message+'</div>'; return; }
+  if (tok !== trendTok) return;
+  const P = d.periods, n = P.length;
+  const g = (o,k)=>Number((o||{})[k])||0;
+  const groups = [
+    { title:'Traffic (Google Analytics)', rows:[
+      { label:'Sessions', get:i=>d.ga[i].sessions, f:fmt },
+      { label:'Users', get:i=>d.ga[i].users, f:fmt },
+      { label:'Bounce Rate', get:i=>d.ga[i].bounce, f:v=>(v*100).toFixed(1)+'%', inverse:true },
+      { label:'Avg. Session', get:i=>d.ga[i].dur, f:fmtSec } ] },
+    { title:'Search Console', rows:[
+      { label:'Clicks', get:i=>d.gsc[i].clicks, f:fmt },
+      { label:'Impressions', get:i=>d.gsc[i].impressions, f:fmt },
+      { label:'Avg. CTR', get:i=>d.gsc[i].ctr, f:v=>(v*100).toFixed(1)+'%' },
+      { label:'Avg. Position', get:i=>d.gsc[i].position, f:v=>v.toFixed(1), inverse:true } ] },
+    { title:'Google Business Profile', rows:[
+      { label:'Impressions', get:i=>g(d.gmb[i],'impressions'), f:fmt },
+      { label:'Interactions', get:i=>g(d.gmb[i],'interactions'), f:fmt },
+      { label:'Calls', get:i=>g(d.gmb[i],'calls'), f:fmt },
+      { label:'Direction Requests', get:i=>g(d.gmb[i],'directions'), f:fmt },
+      { label:'Website Clicks', get:i=>g(d.gmb[i],'website_clicks'), f:fmt } ] }
+  ];
+  let h = '<table class="data-table"><thead><tr><th style="min-width:150px"></th>' +
+    P.map(p=>`<th style="text-align:right;white-space:nowrap">${p.label}${p.partial?'<div style="font-size:9.5px;font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0">so far</div>':''}</th>`).join('') + '</tr></thead><tbody>';
+  groups.forEach(gr=>{
+    h += `<tr><td colspan="${n+1}" style="padding-top:16px;font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted)">${gr.title}</td></tr>`;
+    gr.rows.forEach(r=>{
+      h += `<tr><td style="color:var(--muted2)">${r.label}</td>`;
+      for (let i=0; i<n; i++) {
+        const cur = r.get(i), prev = i>0 ? r.get(i-1) : 0;
+        const delta = (i>0 && !P[i].partial) ? deltaHTML(cur, prev, r.inverse||false) : '';
+        h += `<td style="text-align:right;white-space:nowrap"><div style="font-weight:500">${r.f(cur)}</div><div style="display:flex;justify-content:flex-end;min-height:16px">${delta}</div></td>`;
+      }
+      h += '</tr>';
+    });
+  });
+  h += '</tbody></table>';
+  box.innerHTML = h;
+  const sub = document.getElementById('trend-sub');
+  if (sub) sub.textContent = ({monthly:'Last 6 months + this month so far', quarterly:'Last 4 quarters + this quarter so far', yearly:'Last 2 years + this year so far'})[trendGran];
+  const labels = P.map(p=>p.label+(p.partial?' *':''));
+  const ch = mkLine('trendChart', labels, [
+    { label:'Sessions', data:d.ga.map(x=>x.sessions), borderColor:'#0a64ae', backgroundColor:'rgba(10,100,174,0.06)', borderWidth:2, pointRadius:3, tension:0.3, fill:true, yAxisID:'y' },
+    { label:'Search clicks', data:d.gsc.map(x=>x.clicks), borderColor:'#a78bfa', borderWidth:2, pointRadius:3, tension:0.3, fill:false, borderDash:[5,3], yAxisID:'y2' }
+  ]);
+  ch.options.scales.y2 = { position:'right', grid:{display:false}, ticks:{color:'#6b7280', font:{size:10, family:'Roboto Mono'}} };
+  ch.options.plugins.legend = { display:true, labels:{ color:'#9ca3af', font:{size:11, family:'Roboto Mono'} } };
+  ch.update();
 }
 
 const chartBase = {
