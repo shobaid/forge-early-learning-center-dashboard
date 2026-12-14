@@ -290,6 +290,22 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
 .gs-item-wrapper { cursor: grab; border-radius: var(--radius); transition: box-shadow 0.15s; }
 .gs-item-wrapper:hover { box-shadow: 0 0 0 2px rgba(99,102,241,0.4); }
 .gs-item-wrapper:active { cursor: grabbing; }
+
+/* v2: data tables, query toolbar */
+.dl-wrap{max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:12px}
+.dl-wrap table{margin:0}
+.dl-wrap thead th{position:sticky;top:0;background:var(--bg2);z-index:1}
+.dl-title{font-size:11px;font-family:var(--font-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:14px}
+.q-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 12px}
+.q-input,.q-select{background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--font-mono);font-size:12px;padding:8px 10px;outline:none}
+.q-input{flex:1;min-width:200px}
+.q-input:focus,.q-select:focus{border-color:var(--green)}
+.q-count{font-size:11px;font-family:var(--font-mono);color:var(--muted)}
+.data-table th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+.data-table th.sortable:hover{color:var(--text)}
+.data-table th.sortable .arr{opacity:.35;margin-left:4px;font-size:10px}
+.data-table th.sortable.active .arr{opacity:1;color:var(--green)}
+.dl-total td{font-weight:700;border-top:1px solid var(--border)}
 </style>
 </head>
 <body>
@@ -532,6 +548,10 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
             <div style="position:relative;height:190px"><canvas id="channelChart" role="img" aria-label="Channel share">Channels.</canvas></div>
           </div>
         </div>
+        <div class="chart-card" style="margin-top:1.5rem">
+          <div class="section-header"><div><div class="section-title">Daily Traffic Data</div><div class="section-sub">The numbers behind the chart</div></div><span class="pill pill-green">GA4</span></div>
+          <div class="dl-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Sessions</th><th>Users</th><th>New Users</th></tr></thead><tbody id="trafficDataBody"></tbody></table></div>
+        </div>
       </div>
 
       <!-- SEARCH CONSOLE -->
@@ -543,11 +563,33 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
             <div class="legend-item"><div class="legend-swatch" style="background:var(--blue)"></div>Impressions</div>
             <div class="legend-item"><div class="legend-swatch" style="background:var(--purple)"></div>Clicks</div>
           </div>
-          <div style="position:relative;height:240px"><canvas id="gscFullChart" role="img" aria-label="GSC full chart">Full GSC performance.</canvas></div>
+          <div style="position:relative;height:260px"><canvas id="gscFullChart" role="img" aria-label="GSC full chart">Full GSC performance.</canvas></div>
+          <div class="dl-title">Daily data</div>
+          <div class="dl-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Impressions</th><th>Clicks</th><th>CTR</th></tr></thead><tbody id="gscDataBody"></tbody></table></div>
         </div>
         <div class="chart-card" style="margin-bottom:1.5rem">
-          <div class="section-header"><div><div class="section-title">Top Queries</div><div class="section-sub">By impressions</div></div><span class="pill pill-blue">GSC</span></div>
-          <table class="data-table"><thead><tr><th>#</th><th>Query</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Position</th></tr></thead><tbody id="queriesBody"></tbody></table>
+          <div class="section-header"><div><div class="section-title">Search Queries</div><div class="section-sub">Search for a keyword or click a column to sort</div></div><span class="pill pill-blue">GSC</span></div>
+          <div class="q-toolbar">
+            <input id="qSearch" class="q-input" type="search" placeholder="Search for a keyword…" oninput="setQFilter(this.value)" autocomplete="off">
+            <select id="qSort" class="q-select" onchange="setQSortSel(this.value)">
+              <option value="impressions:desc">Impressions: high to low</option>
+              <option value="impressions:asc">Impressions: low to high</option>
+              <option value="clicks:desc">Clicks: high to low</option>
+              <option value="clicks:asc">Clicks: low to high</option>
+              <option value="position:asc">Position: best to worst (1 → 100)</option>
+              <option value="position:desc">Position: worst to best (100 → 1)</option>
+              <option value="ctr:desc">CTR: high to low</option>
+              <option value="query:asc">Keyword: A to Z</option>
+            </select>
+            <span class="q-count" id="qCount"></span>
+          </div>
+          <table class="data-table"><thead><tr><th>#</th>
+            <th class="sortable" data-k="query" onclick="setQSort('query')">Query<span class="arr">↕</span></th>
+            <th class="sortable" data-k="impressions" onclick="setQSort('impressions')">Impressions<span class="arr">↕</span></th>
+            <th class="sortable" data-k="clicks" onclick="setQSort('clicks')">Clicks<span class="arr">↕</span></th>
+            <th class="sortable" data-k="ctr" onclick="setQSort('ctr')">CTR<span class="arr">↕</span></th>
+            <th class="sortable" data-k="position" onclick="setQSort('position')">Position<span class="arr">↕</span></th>
+          </tr></thead><tbody id="queriesBody"></tbody></table>
         </div>
       </div>
 
@@ -561,6 +603,12 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text);
 
       <!-- CONVERSIONS -->
       <div id="sec-conversions" style="display:none">
+        <div id="formSection" style="display:none">
+          <div class="section-header" style="margin-bottom:12px"><div><div class="section-title">Form Submissions</div><div class="section-sub">Counted when a visitor reaches the form's thank-you page</div></div><span class="pill pill-green">GA4</span></div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:1.5rem" id="formKpiGrid"></div>
+          <div id="formChartsContainer" class="chart-row-2" style="margin-bottom:1.5rem"></div>
+          <div style="height:1px;background:var(--border);margin:0.25rem 0 1.5rem"></div>
+        </div>
         <div class="section-header" style="margin-bottom:12px"><div><div class="section-title">GA4 Conversion Events</div><div class="section-sub">Form fills, calls and texts tracked via GA4</div></div><span class="pill pill-green">GA4</span></div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:1.5rem" id="convKpiGrid"></div>
         <!-- Dynamic event charts rendered by JS -->
@@ -1047,6 +1095,50 @@ async function renderTrends() {
   ch.update();
 }
 
+// v2: draws the actual numbers on charts (thinned so they stay readable)
+const valueLabels={
+  id:'valueLabels',
+  afterDatasetsDraw(chart,args,opts){
+    if(!opts||!opts.display) return;
+    const ctx=chart.ctx, area=chart.chartArea, max=opts.max||12, isLine=chart.config.type==='line';
+    chart.data.datasets.forEach((ds,di)=>{
+      const meta=chart.getDatasetMeta(di);
+      if(meta.hidden||ds.labelHide) return;
+      const n=meta.data.length; if(!n) return;
+      const step=Math.max(1,Math.ceil(n/max));
+      const pos=ds.labelPos||'top';
+      const col=ds.labelColor||ds.borderColor||'#9ca3af';
+      const fmtv=opts.format||(v=>(typeof fmt==='function'?fmt(v):String(v)));
+      ctx.save();
+      ctx.font='600 10px Roboto Mono, monospace';
+      ctx.textAlign='center';
+      ctx.textBaseline=pos==='bottom'?'top':'bottom';
+      let lastIdx=-999;
+      const draw=(i)=>{
+        const el=meta.data[i], v=ds.data[i];
+        if(!el||v==null||isNaN(v)) return;
+        if(opts.skipZero&&!Number(v)) return;
+        if(isLine){ ctx.fillStyle=col; ctx.beginPath(); ctx.arc(el.x,el.y,3,0,Math.PI*2); ctx.fill(); }
+        let y=pos==='bottom'?el.y+(isLine?7:2):el.y-(isLine?7:3);
+        y=Math.min(Math.max(y,area.top+10),area.bottom+14);
+        ctx.fillStyle=col; ctx.fillText(fmtv(v),el.x,y);
+        lastIdx=i;
+      };
+      for(let i=0;i<n;i+=step) draw(i);
+      if((n-1)%step!==0 && (n-1)-lastIdx>=Math.max(2,Math.ceil(step*0.6))) draw(n-1);
+      ctx.restore();
+    });
+  }
+};
+Chart.register(valueLabels);
+function withLabels(chart,o){ chart.options.plugins.valueLabels=Object.assign({display:true},o||{}); chart.options.layout={padding:{top:22,right:14,bottom:6,left:4}}; chart.update(); return chart; }
+function dateLabel8(d){ return d.slice(4,6)+'/'+d.slice(6,8)+'/'+d.slice(0,4); }
+function dateLabelIso(d){ return d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4); }
+function legendWithValues(el,names,vals,colors){
+  const tot=vals.reduce((a,b)=>a+b,0)||1;
+  document.getElementById(el).innerHTML=names.map((nm,i)=>`<div class="legend-item"><div class="legend-swatch" style="background:${colors[i%colors.length]}"></div>${nm}: <strong style="color:var(--text);margin-left:3px">${fmt(vals[i])} (${(vals[i]/tot*100).toFixed(1)}%)</strong></div>`).join('');
+}
+
 const chartBase = {
   responsive:true, maintainAspectRatio:false,
   plugins:{legend:{display:false},tooltip:{backgroundColor:'#1e2128',borderColor:'rgba(255,255,255,0.08)',borderWidth:1,titleColor:'#f0ede8',bodyColor:'#9ca3af',padding:10,titleFont:{family:'Roboto Mono',size:11},bodyFont:{family:'Roboto Mono',size:11}}},
@@ -1115,21 +1207,22 @@ async function loadData() {
       ga4({dateRanges:[{startDate:start,endDate:end}],dimensions:[{name:'date'}],metrics:[{name:'bounceRate'}],orderBys:[{dimension:{dimensionName:'date'}}]}),
       gsc({startDate:start,endDate:end,type:'web'}),
       gsc({startDate:start,endDate:end,type:'web',dimensions:['date']}),
-      gsc({startDate:start,endDate:end,type:'web',dimensions:['query'],rowLimit:20})
+      gsc({startDate:start,endDate:end,type:'web',dimensions:['query'],rowLimit:250})
     ]);
     document.getElementById('loadingText').textContent='Fetching conversions…';
     // Load GA4 events dynamically based on configured event groups
     const convEvents = await fetch(`/api/ga4/events?start_date=${start}&end_date=${end}&exclude=`)
       .then(r=>r.json()).catch(()=>({groups:[],evMap:{}}));
-    const [wcData, npData, adSpendData, gmbData] = await Promise.all([
+    const [wcData, npData, adSpendData, gmbData, formsData] = await Promise.all([
       loadWhatConverts(start, end),
       fetch(`/api/whatconverts/np-appointments?start_date=${start}&end_date=${end}`).then(r=>r.json()).catch(()=>({total:0,leads:[],by_source:{},by_type:{},by_date:{}})),
       fetch(`/api/adspend?start_date=${start}&end_date=${end}`).then(r=>r.json()).catch(()=>({rows:[],columns:[],latest:null,totals:{}})),
-      fetch(`/api/gmb?start_date=${start}&end_date=${end}`).then(r=>r.json()).catch(()=>({rows:[],totals:{}}))
+      fetch(`/api/gmb?start_date=${start}&end_date=${end}`).then(r=>r.json()).catch(()=>({rows:[],totals:{}})),
+      fetch(`/api/forms?start_date=${start}&end_date=${end}`).then(r=>r.json()).catch(()=>({forms:[]}))
     ]);
 
     document.getElementById('loadingText').textContent='Rendering…';
-    cachedData={cur,prev,ts,srcs,pages,devices,newUsers,bounceTs,gscSum,gscTs,gscQ,convEvents,wcData,npData,adSpendData,gmbData,start,end};
+    cachedData={cur,prev,ts,srcs,pages,devices,newUsers,bounceTs,gscSum,gscTs,gscQ,convEvents,wcData,npData,adSpendData,gmbData,formsData,start,end};
     renderKPIs(); renderSection(currentSection);
     document.getElementById('loadingState').style.display='none';
     document.getElementById('dashboardWrap').style.display='block';
@@ -1216,6 +1309,42 @@ function renderKPIs() {
   renderCardGroup(gscCards, 'statsGrid-gsc', convCards.length + trafficCards.length);
 }
 
+// v2: search queries table — keyword search + sorting
+let qRows=[], qSortKey='impressions', qSortDir='desc', qFilterText='';
+function setQFilter(v){ qFilterText=(v||'').trim().toLowerCase(); renderQueries(); }
+function setQSort(k){
+  if(qSortKey===k) qSortDir=qSortDir==='desc'?'asc':'desc';
+  else { qSortKey=k; qSortDir=(k==='position'||k==='query')?'asc':'desc'; }
+  renderQueries();
+}
+function setQSortSel(v){ const p=v.split(':'); qSortKey=p[0]; qSortDir=p[1]; renderQueries(); }
+function renderQueries(){
+  const body=document.getElementById('queriesBody'); if(!body) return;
+  let rows=qRows.filter(r=>!qFilterText||r.query.toLowerCase().includes(qFilterText));
+  const dir=qSortDir==='asc'?1:-1;
+  rows=rows.slice().sort((a,b)=>qSortKey==='query'?dir*a.query.localeCompare(b.query):dir*(a[qSortKey]-b[qSortKey]));
+  const sel=document.getElementById('qSort'); if(sel) sel.value=qSortKey+':'+qSortDir;
+  document.querySelectorAll('#sec-search th.sortable').forEach(th=>{
+    const on=th.dataset.k===qSortKey; th.classList.toggle('active',on);
+    th.querySelector('.arr').textContent=on?(qSortDir==='asc'?'▲':'▼'):'↕';
+  });
+  const cnt=document.getElementById('qCount'); if(cnt) cnt.textContent=`Showing ${rows.length} of ${qRows.length} queries`;
+  const maxImpr=Math.max(...qRows.map(r=>r.impressions),1);
+  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  body.innerHTML=rows.map((r,i)=>{
+    const ct=(r.ctr*100).toFixed(1), po=r.position.toFixed(1);
+    const posCls=parseFloat(po)<=3?'top':parseFloat(po)<=10?'mid':'low';
+    return `<tr>
+      <td><span class="rank-num">${i+1}</span></td>
+      <td style="font-weight:500;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.query)}">${esc(r.query)}</td>
+      <td><div class="bar-cell">${fmt(r.impressions)}<div class="mini-track"><div class="mini-fill" style="width:${r.impressions/maxImpr*100}%;background:#4d9fff"></div></div></div></td>
+      <td style="color:var(--green);font-family:var(--font-mono)">${r.clicks}</td>
+      <td style="font-family:var(--font-mono);color:var(--muted2)">${ct}%</td>
+      <td><span class="pos-badge ${posCls}">#${po}</span></td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--muted)">'+(qRows.length?'No queries match your search':'No data')+'</td></tr>';
+}
+
 function renderSection(name) {
   if(name==='gmb'){ renderGMB(); setTimeout(()=>applySavedLayout(name),200); return; }
   const {ts,srcs,gscTs,bounceTs,devices,pages,gscQ,newUsers,gscSum}=cachedData;
@@ -1255,19 +1384,26 @@ function renderSection(name) {
 
   if(name==='traffic') {
     const labels=(ts.rows||[]).map(r=>{const d=r.dimensionValues[0].value;return d.slice(4,6)+'/'+d.slice(6,8);});
-    mkLine('trafficChart',labels,[
+    const tcChart=mkLine('trafficChart',labels,[
       {label:'Sessions',data:(ts.rows||[]).map(r=>parseInt(r.metricValues[0].value)),borderColor:'#0a64ae',backgroundColor:'rgba(10,100,174,0.07)',borderWidth:2.5,pointRadius:0,tension:0.4,fill:true},
       {label:'Users',data:(ts.rows||[]).map(r=>parseInt(r.metricValues[1].value)),borderColor:'#4d9fff',borderWidth:2,pointRadius:0,tension:0.4,fill:false,borderDash:[6,3]},
-      {label:'New Users',data:(newUsers.rows||[]).map(r=>parseInt(r.metricValues[0].value)),borderColor:'#f59e0b',borderWidth:1.5,pointRadius:0,tension:0.4,fill:false,borderDash:[3,4]}
+      {label:'New Users',data:(newUsers.rows||[]).map(r=>parseInt(r.metricValues[0].value)),borderColor:'#f59e0b',borderWidth:1.5,pointRadius:0,tension:0.4,fill:false,borderDash:[3,4],labelPos:'bottom'}
     ]);
+    tcChart.data.datasets[1].labelPos='bottom';
+    withLabels(tcChart,{max:10});
+    {
+      const nu=newUsers.rows||[]; let tS=0,tU=0,tN=0;
+      const rowsHtml=(ts.rows||[]).map((r,i)=>{const se=parseInt(r.metricValues[0].value)||0,us=parseInt(r.metricValues[1].value)||0,ne=parseInt(nu[i]?.metricValues[0].value)||0;tS+=se;tU+=us;tN+=ne;return `<tr><td style="font-family:var(--font-mono)">${dateLabel8(r.dimensionValues[0].value)}</td><td>${fmt(se)}</td><td>${fmt(us)}</td><td>${fmt(ne)}</td></tr>`;}).join('');
+      document.getElementById('trafficDataBody').innerHTML=(rowsHtml||'<tr><td colspan="4" style="text-align:center;padding:1.5rem;color:var(--muted)">No data</td></tr>')+(rowsHtml?`<tr class="dl-total"><td>Total (users may repeat across days)</td><td>${fmt(tS)}</td><td>${fmt(tU)}</td><td>${fmt(tN)}</td></tr>`:'');
+    }
 
     const devRows=devices.rows||[];
     const devColors=['#0a64ae','#4d9fff','#f59e0b','#a78bfa'];
-    document.getElementById('deviceLegend').innerHTML=devRows.map((r,i)=>`<div class="legend-item"><div class="legend-swatch" style="background:${devColors[i%devColors.length]}"></div>${r.dimensionValues[0].value}</div>`).join('');
+    legendWithValues('deviceLegend',devRows.map(r=>r.dimensionValues[0].value),devRows.map(r=>parseInt(r.metricValues[0].value)),devColors);
     mkDoughnut('deviceChart',devRows.map(r=>r.dimensionValues[0].value),devRows.map(r=>parseInt(r.metricValues[0].value)),devColors);
 
     const srcRows=srcs.rows||[];
-    document.getElementById('channelLegend').innerHTML=srcRows.slice(0,5).map((r,i)=>`<div class="legend-item"><div class="legend-swatch" style="background:${COLORS[i%COLORS.length]}"></div>${r.dimensionValues[0].value}</div>`).join('');
+    legendWithValues('channelLegend',srcRows.map(r=>r.dimensionValues[0].value),srcRows.map(r=>parseInt(r.metricValues[0].value)),COLORS);
     mkDoughnut('channelChart',srcRows.map(r=>r.dimensionValues[0].value),srcRows.map(r=>parseInt(r.metricValues[0].value)),COLORS);
   }
 
@@ -1292,21 +1428,15 @@ function renderSection(name) {
       {label:'Impressions',data:(gscTs.rows||[]).map(r=>r.impressions||0),borderColor:'#4d9fff',backgroundColor:'rgba(77,159,255,0.07)',borderWidth:2,pointRadius:1,tension:0.4,fill:true,yAxisID:'y'},
       {label:'Clicks',data:(gscTs.rows||[]).map(r=>r.clicks||0),borderColor:'#a78bfa',backgroundColor:'rgba(167,139,250,0.04)',borderWidth:2,pointRadius:1,tension:0.4,fill:true,borderDash:[5,3],yAxisID:'y2'}
     ]);
-    gf.options.scales.y2={position:'right',grid:{display:false},ticks:{color:'#6b7280',font:{size:10,family:'Roboto Mono'}}}; gf.update();
+    gf.options.scales.y2={position:'right',grid:{display:false},ticks:{color:'#6b7280',font:{size:10,family:'Roboto Mono'}}}; gf.data.datasets[1].labelPos='bottom'; withLabels(gf,{max:10});
+    {
+      let tI=0,tC=0;
+      const rowsHtml=(gscTs.rows||[]).map(r=>{const im=r.impressions||0,cl=r.clicks||0;tI+=im;tC+=cl;return `<tr><td style="font-family:var(--font-mono)">${dateLabelIso(r.keys[0])}</td><td>${fmt(im)}</td><td>${fmt(cl)}</td><td style="font-family:var(--font-mono);color:var(--muted2)">${im?(cl/im*100).toFixed(2):'0.00'}%</td></tr>`;}).join('');
+      document.getElementById('gscDataBody').innerHTML=(rowsHtml||'<tr><td colspan="4" style="text-align:center;padding:1.5rem;color:var(--muted)">No data</td></tr>')+(rowsHtml?`<tr class="dl-total"><td>Total</td><td>${fmt(tI)}</td><td>${fmt(tC)}</td><td>${tI?(tC/tI*100).toFixed(2):'0.00'}%</td></tr>`:'');
+    }
 
-    const maxImpr=gscQ.rows?.[0]?.impressions||1;
-    document.getElementById('queriesBody').innerHTML=(gscQ.rows||[]).map((r,i)=>{
-      const q=r.keys[0],im=r.impressions||0,cl=r.clicks||0,ct=(r.ctr*100||0).toFixed(1),po=(r.position||0).toFixed(1);
-      const posCls=parseFloat(po)<=3?'top':parseFloat(po)<=10?'mid':'low';
-      return `<tr>
-        <td><span class="rank-num">${i+1}</span></td>
-        <td style="font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${q}">${q}</td>
-        <td><div class="bar-cell">${fmt(im)}<div class="mini-track"><div class="mini-fill" style="width:${im/maxImpr*100}%;background:#4d9fff"></div></div></div></td>
-        <td style="color:var(--green);font-family:var(--font-mono)">${cl}</td>
-        <td style="font-family:var(--font-mono);color:var(--muted2)">${ct}%</td>
-        <td><span class="pos-badge ${posCls}">#${po}</span></td>
-      </tr>`;
-    }).join('')||'<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--muted)">No data</td></tr>';
+    qRows=(gscQ.rows||[]).map(r=>({query:r.keys[0],impressions:r.impressions||0,clicks:r.clicks||0,ctr:r.ctr||0,position:r.position||0}));
+    renderQueries();
   }
 
   if(name==='pages') {
@@ -1370,7 +1500,38 @@ function renderSection(name) {
           data:{labels:dates,datasets:[{label:g.label,data:vals,backgroundColor:g.color+'b3',borderRadius:3}]},
           options:{...JSON.parse(JSON.stringify(chartBase)),scales:{x:{...chartBase.scales.x,grid:{display:false}},y:{...chartBase.scales.y,ticks:{...chartBase.scales.y.ticks,callback:v=>Math.round(v)}}}}
         });
+        charts[ckey].data.datasets[0].labelColor=g.color; withLabels(charts[ckey],{skipZero:true,max:16});
       });
+    }
+
+    // Form submissions (thank-you page views)
+    {
+      const forms=(cachedData.formsData&&cachedData.formsData.forms)||[];
+      const fs=document.getElementById('formSection');
+      if(fs){
+        fs.style.display=forms.length?'block':'none';
+        if(forms.length){
+          const ftotal=forms.reduce((s,f)=>s+f.total,0);
+          const fk=[{label:'Total Form Submissions',value:fmt(ftotal),color:'var(--green)'},...forms.map(f=>({label:f.label,value:fmt(f.total),color:f.color}))];
+          document.getElementById('formKpiGrid').innerHTML=fk.map(k=>`
+            <div class="chart-card" style="padding:1.1rem;animation:fadeUp 0.3s ease both">
+              <div style="font-size:10.5px;font-family:var(--font-mono);color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px">${k.label}</div>
+              <div style="font-family:var(--font-display);font-size:28px;font-weight:600;letter-spacing:-0.3px;color:${k.color}">${k.value}</div>
+            </div>`).join('');
+          document.getElementById('formChartsContainer').innerHTML=forms.map(f=>`
+            <div class="chart-card">
+              <div class="section-header"><div><div class="section-title">${f.label} Submissions</div><div class="section-sub">Daily thank-you page views</div></div><span class="pill pill-green">GA4</span></div>
+              <div style="position:relative;height:200px"><canvas id="formChart_${f.key}"></canvas></div>
+            </div>`).join('');
+          forms.forEach(f=>{
+            const ck='formChart_'+f.key; if(charts[ck]) charts[ck].destroy();
+            charts[ck]=new Chart(document.getElementById(ck),{type:'bar',
+              data:{labels:f.timeseries.map(t=>t.date.slice(4,6)+'/'+t.date.slice(6,8)),datasets:[{label:f.label,data:f.timeseries.map(t=>t.value),backgroundColor:f.color+'b3',borderRadius:3,labelColor:f.color}]},
+              options:{...JSON.parse(JSON.stringify(chartBase)),scales:{x:{...chartBase.scales.x,grid:{display:false}},y:{...chartBase.scales.y,beginAtZero:true,ticks:{...chartBase.scales.y.ticks,callback:v=>Math.round(v)}}}}});
+            withLabels(charts[ck],{skipZero:true,max:16});
+          });
+        }
+      }
     }
 
     // Breakdown donut

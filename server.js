@@ -207,6 +207,86 @@ function formatEventLabel(eventName) {
     .replace(/Repeat$/, '(Repeat)');
 }
 
+// ── Form submissions — counted from thank-you page views ─────────────────
+// Each rule: { key, label, pattern } where pattern is a regex tested against
+// the page path + query string (e.g. "^/contact/thank-you").
+// Override without code via the FORM_RULES_JSON env var.
+let FORM_RULES = [{ key: 'contact_form', label: 'Contact Form', pattern: '^/contact/thank-you' }];
+try { if (process.env.FORM_RULES_JSON) FORM_RULES = JSON.parse(process.env.FORM_RULES_JSON); }
+catch (e) { console.error('FORM_RULES_JSON is not valid JSON — using defaults'); }
+const FORM_COLORS = ['#34d399', '#f59e0b', '#a78bfa', '#60a5fa'];
+
+function eachDate(startStr, endStr) {
+  const out = [];
+  const d = new Date(startStr + 'T00:00:00Z'), end = new Date(endStr + 'T00:00:00Z');
+  for (let n = 0; d <= end && n < 800; n++, d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10).replace(/-/g, ''));
+  return out;
+}
+
+app.get('/api/forms', async (req, res) => {
+  try {
+    const { start_date, end_date } = req.query;
+    const rules = (FORM_RULES || []).filter(r => r && r.pattern);
+    if (!rules.length) return res.json({ forms: [] });
+    const token = await getGAToken();
+    const r = await axios.post(
+      `https://analyticsdata.googleapis.com/v1beta/${GA4_PROPERTY}:runReport`,
+      {
+        dateRanges: [{ startDate: start_date, endDate: end_date }],
+        dimensions: [{ name: 'date' }, { name: 'pagePathPlusQueryString' }],
+        metrics: [{ name: 'screenPageViews' }],
+        dimensionFilter: { orGroup: { expressions: rules.map(rl => ({
+          filter: { fieldName: 'pagePathPlusQueryString', stringFilter: { matchType: 'PARTIAL_REGEXP', value: rl.pattern } }
+        })) } },
+        limit: 10000
+      },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const dates = eachDate(start_date, end_date);
+    const forms = rules.map((rl, i) => {
+      const re = new RegExp(rl.pattern);
+      const byDate = {};
+      (r.data.rows || []).forEach(row => {
+        if (re.test(row.dimensionValues[1].value)) {
+          const d = row.dimensionValues[0].value;
+          byDate[d] = (byDate[d] || 0) + (parseInt(row.metricValues[0].value) || 0);
+        }
+      });
+      const timeseries = dates.map(date => ({ date, value: byDate[date] || 0 }));
+      return { key: rl.key || ('form' + i), label: rl.label || ('Form ' + (i + 1)), color: rl.color || FORM_COLORS[i % FORM_COLORS.length],
+               total: timeseries.reduce((a, t) => a + t.value, 0), timeseries };
+    });
+    res.json({ forms });
+  } catch (e) {
+    res.status(e.response?.status || 500).json({ error: e.response?.data?.error?.message || e.message, forms: [] });
+  }
+});
+
+// Helper for setting up form rules: lists real page addresses (with query strings)
+// seen in GA4, e.g.  /api/paths?prefix=/enroll&days=90
+app.get('/api/paths', async (req, res) => {
+  try {
+    const prefix = req.query.prefix || '/';
+    const days = Math.min(parseInt(req.query.days) || 90, 365);
+    const token = await getGAToken();
+    const r = await axios.post(
+      `https://analyticsdata.googleapis.com/v1beta/${GA4_PROPERTY}:runReport`,
+      {
+        dateRanges: [{ startDate: `${days}daysAgo`, endDate: 'today' }],
+        dimensions: [{ name: 'pagePathPlusQueryString' }],
+        metrics: [{ name: 'screenPageViews' }],
+        dimensionFilter: { filter: { fieldName: 'pagePathPlusQueryString', stringFilter: { matchType: 'BEGINS_WITH', value: prefix } } },
+        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
+        limit: 100
+      },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    res.json((r.data.rows || []).map(x => ({ path: x.dimensionValues[0].value, views: parseInt(x.metricValues[0].value) || 0 })));
+  } catch (e) {
+    res.status(e.response?.status || 500).json({ error: e.response?.data?.error?.message || e.message });
+  }
+});
+
 // ── GSC proxy ──────────────────────────────────────────────────────────────
 app.post('/api/gsc', async (req, res) => {
   try {
