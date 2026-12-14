@@ -211,7 +211,10 @@ function formatEventLabel(eventName) {
 // Each rule: { key, label, pattern } where pattern is a regex tested against
 // the page path + query string (e.g. "^/contact/thank-you").
 // Override without code via the FORM_RULES_JSON env var.
-let FORM_RULES = [{ key: 'contact_form', label: 'Contact Form', pattern: '^/contact/thank-you' }];
+let FORM_RULES = [
+  { key: 'contact_form', label: 'Contact Form', pattern: '^/contact/thank-you' },
+  { key: 'enroll_form', label: 'Enrollment Form', pattern: '^/enroll/?\\?gf_protect_submission=1' }
+];
 try { if (process.env.FORM_RULES_JSON) FORM_RULES = JSON.parse(process.env.FORM_RULES_JSON); }
 catch (e) { console.error('FORM_RULES_JSON is not valid JSON — using defaults'); }
 const FORM_COLORS = ['#34d399', '#f59e0b', '#a78bfa', '#60a5fa'];
