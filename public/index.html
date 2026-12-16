@@ -1233,6 +1233,27 @@ async function loadData() {
   }
 }
 
+// v3: one list of conversion boxes (forms + calls + any other GA4 events), shared by Dashboard and Conversions tabs
+function getConvBoxes(){
+  const evGroups=cachedData.convEvents?.groups||[];
+  const forms=cachedData.formsData?.forms||[];
+  const formRe=/form|lead|submit|enroll|contact|inquiry|applic/i;
+  const used=new Set(), boxes=[];
+  forms.forEach(f=>{
+    const id=f.key+' '+f.label;
+    const kw=/enroll/i.test(id)?/enroll/i:(/contact/i.test(id)?/contact/i:null);
+    const ev=kw?evGroups.find(g=>!used.has(g.key)&&formRe.test(g.eventName||g.key)&&kw.test(g.eventName||g.key)&&g.total>0):null;
+    if(ev){ used.add(ev.key); boxes.push({key:f.key,label:f.label,total:ev.total,color:f.color,timeseries:ev.timeseries,src:'GA4 · '+(ev.eventName||ev.key)}); }
+    else boxes.push({key:f.key,label:f.label,total:f.total,color:f.color,timeseries:f.timeseries,src:'GA4 · thank-you page'});
+  });
+  evGroups.forEach(g=>{ if(!used.has(g.key)) boxes.push({key:g.key,label:g.label,total:g.total,color:g.color,timeseries:g.timeseries,src:'GA4 · '+(g.eventName||g.key)}); });
+  return boxes;
+}
+function sumSeries(boxes){
+  const m={}; boxes.forEach(b=>(b.timeseries||[]).forEach(t=>{m[t.date]=(m[t.date]||0)+t.value;}));
+  return Object.keys(m).sort().map(d=>m[d]);
+}
+
 function renderKPIs() {
   const {cur,prev,ts,bounceTs,gscSum,gscTs,convEvents,wcData}=cachedData;
   const c=(cur.rows?.[0]?.metricValues||[]).map(m=>parseFloat(m.value||0));
@@ -1261,14 +1282,13 @@ function renderKPIs() {
   ];
 
   // ── Conversion cards — GA4 events + Total Conversions ─────────────────
-  const totalConversions = evGroups.reduce((s,g) => s + g.total, 0);
+  const convBoxes = getConvBoxes();
+  const totalConversions = convBoxes.reduce((s,b) => s + b.total, 0);
+  const checkPath = 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z';
   const convCards = [
-    {id:'total-conversions',label:'Total Conversions',value:fmt(totalConversions),color:'var(--green)',noComp:true,path:'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',sparkData:evGroups[0]?.timeseries?.map(t=>t.value)||[]},
-    ...evGroups.map(g=>({id:`ev-${g.key}`,label:g.label,value:fmt(g.total),color:g.color,noComp:true,sub:true,path:'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',sparkData:g.timeseries.map(t=>t.value),subLabel:`GA4 · ${g.eventName||g.key}`})),
-    null,
-    null,
-    null,
-  ].filter(Boolean);
+    {id:'total-conversions',label:'Total Conversions',value:fmt(totalConversions),color:'var(--green)',noComp:true,path:checkPath,sparkData:sumSeries(convBoxes),subLabel:'All conversions below'},
+    ...convBoxes.map(b=>({id:`ev-${b.key}`,label:b.label,value:fmt(b.total),color:b.color,noComp:true,sub:true,path:checkPath,sparkData:(b.timeseries||[]).map(t=>t.value),subLabel:b.src}))
+  ];
 
   // ── GSC cards (always shown) ──────────────────────────────────────────
   const gscCards = [
@@ -1463,13 +1483,14 @@ function renderSection(name) {
   if(name==='conversions') {
     const {convEvents,wcData}=cachedData;
     const evGroups = convEvents?.groups || [];
-    const totalConvs = evGroups.reduce((s,g)=>s+g.total,0);
+    const boxes = getConvBoxes();
+    const totalConvs = boxes.reduce((s,b)=>s+b.total,0);
     if(document.getElementById('nb-conversions')) document.getElementById('nb-conversions').textContent=fmt(totalConvs);
 
     // Dynamic KPI cards from event groups
     const convKpis=[
       {label:'Total Conversions',value:fmt(totalConvs),color:'var(--green)',icon:'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'},
-      ...evGroups.map(g=>({label:g.label,value:fmt(g.total),color:g.color,icon:'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'}))
+      ...boxes.map(g=>({label:g.label,value:fmt(g.total),color:g.color,icon:'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'}))
     ];
     document.getElementById('convKpiGrid').innerHTML=convKpis.map(k=>`
       <div class="chart-card" style="padding:1.1rem;animation:fadeUp 0.3s ease both">
@@ -1485,12 +1506,12 @@ function renderSection(name) {
     // Dynamic charts — one per event group
     const convChartsContainer = document.getElementById('convChartsContainer');
     if(convChartsContainer) {
-      convChartsContainer.innerHTML = evGroups.map(g=>`
+      convChartsContainer.innerHTML = boxes.map(g=>`
         <div class="chart-card">
           <div class="section-header"><div><div class="section-title">${g.label} Over Time</div><div class="section-sub">Daily ${g.label.toLowerCase()} from GA4</div></div><span class="pill pill-green">GA4</span></div>
           <div style="position:relative;height:200px"><canvas id="evChart_${g.key}"></canvas></div>
         </div>`).join('');
-      evGroups.forEach(g=>{
+      boxes.forEach(g=>{
         const dates = g.timeseries.map(t=>{ const d=t.date; return d.slice(4,6)+'/'+d.slice(6,8); });
         const vals = g.timeseries.map(t=>t.value);
         const ckey = `evChart_${g.key}`;
@@ -1506,7 +1527,7 @@ function renderSection(name) {
 
     // Form submissions (thank-you page views)
     {
-      const forms=(cachedData.formsData&&cachedData.formsData.forms)||[];
+      const forms=[]; // merged into getConvBoxes()
       const fs=document.getElementById('formSection');
       if(fs){
         fs.style.display=forms.length?'block':'none';
@@ -1535,9 +1556,9 @@ function renderSection(name) {
     }
 
     // Breakdown donut
-    const bdLabels=evGroups.map(g=>g.label);
-    const bdData=evGroups.map(g=>g.total);
-    const bdColors=evGroups.map(g=>g.color);
+    const bdLabels=boxes.map(g=>g.label);
+    const bdData=boxes.map(g=>g.total);
+    const bdColors=boxes.map(g=>g.color);
     document.getElementById('convBreakdownLegend').innerHTML=bdLabels.map((l,i)=>`
       <div class="legend-item"><div class="legend-swatch" style="background:${bdColors[i]}"></div>${l}: <strong style="color:var(--text);margin-left:3px">${bdData[i]}</strong></div>`).join('');
     if(charts.convBreakdownChart) charts.convBreakdownChart.destroy();
